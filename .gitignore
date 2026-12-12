@@ -1,4 +1,4 @@
-﻿# Python & R environments
+# Python & R environments
 .venv/
 __pycache__/
 *.pyc
@@ -16,3 +16,4 @@ data/geo_cache/
 outputs/tables/*
 !outputs/tables/.gitkeep
 ci_artifacts/
+downloaded_ci_artifacts/

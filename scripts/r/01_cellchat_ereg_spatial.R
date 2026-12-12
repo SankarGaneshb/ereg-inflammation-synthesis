@@ -7,6 +7,9 @@ run_cellchat_condition <- function(mat, meta_df, cond_val, is_spatial = FALSE,
   idx <- which(meta_df$condition == cond_val)
   sub_mat <- mat[, idx, drop = FALSE]
   sub_meta <- meta_df[idx, , drop = FALSE]
+  if (!"labels" %in% colnames(sub_meta) && "cell_type" %in% colnames(sub_meta)) {
+    sub_meta$labels <- sub_meta$cell_type
+  }
 
   if (is_spatial && !is.null(spatial.locs) && !is.null(scale.factors)) {
     cc <- createCellChat(

@@ -34,6 +34,25 @@ def search_geo_esearch(query: str, retmax: int = 50) -> list[str]:
             out.append(acc)
     return out
 
+def _fetch_esummary_gse(gse_id: str) -> dict:
+    r = requests.get(
+        "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
+        params={"db": "gds", "term": f"{gse_id}[Accession]", "retmode": "json"},
+        timeout=20,
+    )
+    r.raise_for_status()
+    ids = r.json().get("esearchresult", {}).get("idlist", [])
+    if not ids:
+        return {}
+    sr = requests.get(
+        "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi",
+        params={"db": "gds", "id": ids[0], "retmode": "json"},
+        timeout=20,
+    )
+    sr.raise_for_status()
+    return sr.json().get("result", {}).get(ids[0], {})
+
+
 def fetch_geo_metadata_with_geoparse(accessions: Iterable[str], destdir: Path) -> pd.DataFrame:
     destdir.mkdir(parents=True, exist_ok=True)
     rows = []
@@ -48,14 +67,31 @@ def fetch_geo_metadata_with_geoparse(accessions: Iterable[str], destdir: Path) -
             summary = " | ".join(meta.get("summary", []))
             design = " | ".join(meta.get("overall_design", []))
             supp = " | ".join(meta.get("supplementary_file", []))
-            blob = f"{title} {summary} {design} {supp}".lower()
+
+            if not title:
+                esum = _fetch_esummary_gse(gse_id)
+                title = str(esum.get("title", "")).strip()
+                summary = summary or str(esum.get("summary", "")).strip()
+                supp = supp or str(esum.get("suppfile", "")).strip()
+
+            gsm_texts = []
+            gsm_supps = []
+            for gsm in list(gse.gsms.values())[:5]:
+                gm = gsm.metadata
+                for key in ("title", "source_name_ch1", "characteristics_ch1", "extract_protocol_ch1", "data_processing"):
+                    gsm_texts.extend(gm.get(key, []))
+                gsm_supps.extend(gm.get("supplementary_file", []))
+            if not supp and gsm_supps:
+                supp = " | ".join(dict.fromkeys(gsm_supps))
+
+            blob = f"{title} {summary} {design} {supp} {' '.join(gsm_texts)}".lower()
             rows.append({
                 "gse_id": gse_id,
                 "title": title,
                 "n_samples": len(gse.gsms),
                 "sc_keyword_hits": ", ".join([k for k in SC_KEYWORDS if k in blob]) or "None",
                 "ra_pso_keyword_hits": ", ".join([k for k in DISEASE_TISSUE_KEYWORDS if k in blob]) or "None",
-                "has_sc_or_matrix_hint": bool(any(k in blob for k in SC_KEYWORDS) or re.search(r"\.h5ad\b|\.mtx(?:\.gz)?\b|10x", supp, re.I)),
+                "has_sc_or_matrix_hint": bool(any(k in blob for k in SC_KEYWORDS) or re.search(r"\.h5ad\b|\.mtx(?:\.gz)?\b|10x|mtx", f"{supp} {' '.join(gsm_texts)}", re.I)),
                 "supplementary_files": supp,
                 "status": "OK",
             })
