@@ -11,3 +11,7 @@ data/raw/*.h5ad
 data/raw/*.rds
 data/raw/*.mtx*
 data/geo_cache/
+
+# Generated output artifacts
+outputs/tables/*
+!outputs/tables/.gitkeep
