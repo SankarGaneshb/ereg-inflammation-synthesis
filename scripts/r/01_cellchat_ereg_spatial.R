@@ -1,4 +1,4 @@
-﻿library(CellChat)
+library(CellChat)
 library(Seurat)
 
 # Expects `seu` with `cell_type` and `condition` in meta.data and log-normalized RNA data
