@@ -1,4 +1,4 @@
-﻿name: Validate Extraction Template
+name: Validate Extraction Template
 
 on:
   push:
@@ -17,11 +17,14 @@ jobs:
       - name: Check extraction template header and non-empty rows
         run: |
           python -c "
-          import pandas as pd
-          df = pd.read_csv('data/templates/ereg_extraction_template.csv')
+          import csv
+          with open('data/templates/ereg_extraction_template.csv', newline='', encoding='utf-8') as f:
+              reader = csv.DictReader(f)
+              columns = set(reader.fieldnames or [])
+              rows = list(reader)
           required = {'Study_ID', 'Disease_Model', 'EREG_Direction', 'Overall_Evidence_Grade'}
-          missing = required - set(df.columns)
+          missing = required - columns
           assert not missing, f'Missing columns: {missing}'
-          assert len(df) >= 2, 'Expected at least 2 template rows'
-          print('Validated rows:', len(df))
+          assert len(rows) >= 2, 'Expected at least 2 template rows'
+          print('Validated rows:', len(rows))
           "
