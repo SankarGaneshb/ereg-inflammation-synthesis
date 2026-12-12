@@ -70,7 +70,7 @@ jobs:
           raw_dir = Path("/tmp/ci_h5ad")
           raw_dir.mkdir(parents=True, exist_ok=True)
 
-          genes = np.array(["EREG", "IL6", "TNF", "EGFR", "KRT14"])
+          genes = np.array(["EREG", "AREG", "IL6", "TNF", "EGFR", "KRT14"])
           rng = np.random.default_rng(42)
 
           for cohort_idx, (fname, subgroup) in enumerate([
@@ -93,6 +93,7 @@ jobs:
                               base_ereg += (0.7 if subgroup == "RA" else 0.4)
                           vec = np.array([
                               max(0.0, base_ereg + rng.normal(0, 0.25)),
+                              max(0.0, 0.8 + rng.normal(0, 0.2)),
                               max(0.0, 0.5 + rng.normal(0, 0.2)),
                               max(0.0, 0.4 + rng.normal(0, 0.2)),
                               max(0.0, 1.1 + rng.normal(0, 0.2)),
@@ -145,6 +146,20 @@ jobs:
           test -f /tmp/ci_out_08/ereg_subgroup_re_vs_fe_meta.csv
           test -f /tmp/ci_out_08/ereg_subgroup_q_tests_re_vs_fe.csv
 
+          python scripts/python/10_scanpy_ereg_areg_ratio.py \
+            --h5ad /tmp/ci_h5ad/ra_1.h5ad /tmp/ci_h5ad/pso_1.h5ad \
+            --donor-col donor_id \
+            --condition-col condition \
+            --celltype-col cell_type \
+            --cond-1 Case \
+            --cond-2 Control \
+            --min-donors 3 \
+            --out-dir /tmp/ci_out_10
+
+          test -f /tmp/ci_out_10/ereg_areg_donor_pseudobulk.csv
+          test -f /tmp/ci_out_10/ereg_areg_ratio_comparisons.csv
+          test -f /tmp/ci_out_10/ereg_areg_ratio_summary.png
+
       - name: Stage generated plots and summary CSVs for artifact upload
         run: |
           mkdir -p ci_artifacts/figures ci_artifacts/tables
@@ -154,6 +169,7 @@ jobs:
           cp -f /tmp/ci_out_06/ereg_re_meta_forest.png ci_artifacts/figures/
           cp -f /tmp/ci_out_07/ereg_loo_sensitivity.png ci_artifacts/figures/
           cp -f /tmp/ci_out_09/prisma_scr_flow_diagram.png ci_artifacts/figures/
+          cp -f /tmp/ci_out_10/ereg_areg_ratio_summary.png ci_artifacts/figures/
 
           cp -f /tmp/ci_out_01/validated_extractions.csv ci_artifacts/tables/
           cp -f /tmp/ci_out_02/parsed_ereg_metrics.csv ci_artifacts/tables/
@@ -164,6 +180,8 @@ jobs:
           cp -f /tmp/ci_out_09/validated_prisma_screening_log.csv ci_artifacts/tables/
           cp -f /tmp/ci_out_09/prisma_scr_stage_counts.csv ci_artifacts/tables/
           cp -f /tmp/ci_out_09/prisma_scr_exclusion_reasons.csv ci_artifacts/tables/
+          cp -f /tmp/ci_out_10/ereg_areg_donor_pseudobulk.csv ci_artifacts/tables/
+          cp -f /tmp/ci_out_10/ereg_areg_ratio_comparisons.csv ci_artifacts/tables/
 
       - name: Upload CI plots and meta-analysis tables
         uses: actions/upload-artifact@v4
