@@ -24,7 +24,7 @@ jobs:
       - name: Install core Python dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pandas numpy scipy matplotlib requests anndata scanpy
+          pip install pandas numpy scipy matplotlib requests anndata
 
       - name: Syntax-check all Python scripts
         run: |
@@ -45,6 +45,18 @@ jobs:
           test -f /tmp/ci_out_01/rob_traffic_light.png
           test -f /tmp/ci_out_02/parsed_ereg_metrics.csv
           test -f /tmp/ci_out_02/ereg_multisummary.png
+
+      - name: Validate PRISMA-ScR screening log & generate flow diagram
+        run: |
+          python scripts/python/09_prisma_scr_tracker.py \
+            --csv data/templates/prisma_scr_screening_log.csv \
+            --out-dir /tmp/ci_out_09
+
+          test -f /tmp/ci_out_09/validated_prisma_screening_log.csv
+          test -f /tmp/ci_out_09/prisma_scr_stage_counts.csv
+          test -f /tmp/ci_out_09/prisma_scr_exclusion_reasons.csv
+          test -f /tmp/ci_out_09/prisma_scr_flow_diagram.png
+          test ! -f /tmp/ci_out_09/prisma_screening_warnings.txt
 
       - name: Smoke-test pseudo-bulk, meta-analysis, LOO, and subgroup scripts on synthetic .h5ad cohorts
         run: |
@@ -141,6 +153,7 @@ jobs:
           cp -f /tmp/ci_out_05/ereg_pseudobulk_fc_fdr.png ci_artifacts/figures/
           cp -f /tmp/ci_out_06/ereg_re_meta_forest.png ci_artifacts/figures/
           cp -f /tmp/ci_out_07/ereg_loo_sensitivity.png ci_artifacts/figures/
+          cp -f /tmp/ci_out_09/prisma_scr_flow_diagram.png ci_artifacts/figures/
 
           cp -f /tmp/ci_out_01/validated_extractions.csv ci_artifacts/tables/
           cp -f /tmp/ci_out_02/parsed_ereg_metrics.csv ci_artifacts/tables/
@@ -148,6 +161,9 @@ jobs:
           cp -f /tmp/ci_out_07/ereg_leave_one_out_sensitivity.csv ci_artifacts/tables/
           cp -f /tmp/ci_out_08/ereg_subgroup_re_vs_fe_meta.csv ci_artifacts/tables/
           cp -f /tmp/ci_out_08/ereg_subgroup_q_tests_re_vs_fe.csv ci_artifacts/tables/
+          cp -f /tmp/ci_out_09/validated_prisma_screening_log.csv ci_artifacts/tables/
+          cp -f /tmp/ci_out_09/prisma_scr_stage_counts.csv ci_artifacts/tables/
+          cp -f /tmp/ci_out_09/prisma_scr_exclusion_reasons.csv ci_artifacts/tables/
 
       - name: Upload CI plots and meta-analysis tables
         uses: actions/upload-artifact@v4
