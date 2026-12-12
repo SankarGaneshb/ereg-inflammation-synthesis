@@ -5,6 +5,8 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  schedule:
+    - cron: "0 3 * * 1"
 
 jobs:
   python-pipeline-ci:
@@ -130,6 +132,41 @@ jobs:
 
           test -f /tmp/ci_out_08/ereg_subgroup_re_vs_fe_meta.csv
           test -f /tmp/ci_out_08/ereg_subgroup_q_tests_re_vs_fe.csv
+
+      - name: Stage generated plots and summary CSVs for artifact upload
+        run: |
+          mkdir -p ci_artifacts/figures ci_artifacts/tables
+          cp -f /tmp/ci_out_01/rob_traffic_light.png ci_artifacts/figures/
+          cp -f /tmp/ci_out_02/ereg_multisummary.png ci_artifacts/figures/
+          cp -f /tmp/ci_out_05/ereg_pseudobulk_fc_fdr.png ci_artifacts/figures/
+          cp -f /tmp/ci_out_06/ereg_re_meta_forest.png ci_artifacts/figures/
+          cp -f /tmp/ci_out_07/ereg_loo_sensitivity.png ci_artifacts/figures/
+
+          cp -f /tmp/ci_out_01/validated_extractions.csv ci_artifacts/tables/
+          cp -f /tmp/ci_out_02/parsed_ereg_metrics.csv ci_artifacts/tables/
+          cp -f /tmp/ci_out_06/ereg_re_meta_analysis.csv ci_artifacts/tables/
+          cp -f /tmp/ci_out_07/ereg_leave_one_out_sensitivity.csv ci_artifacts/tables/
+          cp -f /tmp/ci_out_08/ereg_subgroup_re_vs_fe_meta.csv ci_artifacts/tables/
+          cp -f /tmp/ci_out_08/ereg_subgroup_q_tests_re_vs_fe.csv ci_artifacts/tables/
+
+      - name: Upload CI plots and meta-analysis tables
+        uses: actions/upload-artifact@v4
+        with:
+          name: ereg-ci-plots-and-tables
+          path: ci_artifacts/
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Weekly GEO candidate scan (scheduled runs only)
+        if: github.event_name == 'schedule'
+        run: |
+          pip install GEOparse
+          python scripts/python/03_geo_scanpy_ereg_pipeline.py \
+            --search-geo \
+            --retmax 20 \
+            --geo-dir /tmp/geo_cache \
+            --out-dir /tmp/geo_out
+          ls -lh /tmp/geo_out/geo_sc_candidates.csv
 
   r-syntax-check:
     runs-on: ubuntu-latest
