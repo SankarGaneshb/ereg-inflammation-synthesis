@@ -22,10 +22,11 @@ def benjamini_hochberg(pvals: np.ndarray) -> np.ndarray:
     pv = p[v]
     m = len(pv)
     order = np.argsort(pv)
-    ranks = np.empty(m, dtype=float)
-    ranks[order] = np.arange(1, m + 1, dtype=float)
-    raw = pv * m / ranks
-    q[v] = np.clip(np.minimum.accumulate(raw[::-1])[::-1], 0.0, 1.0)
+    raw_sorted = pv[order] * m / np.arange(1, m + 1, dtype=float)
+    adj_sorted = np.minimum.accumulate(raw_sorted[::-1])[::-1]
+    q_valid = np.empty(m, dtype=float)
+    q_valid[order] = np.clip(adj_sorted, 0.0, 1.0)
+    q[v] = q_valid
     return q
 
 def resolve_gene_vector(adata: sc.AnnData, use_raw: bool = True) -> np.ndarray:
