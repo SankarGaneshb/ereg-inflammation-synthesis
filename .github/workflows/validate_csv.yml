@@ -18,7 +18,7 @@ jobs:
         run: |
           python -c "
           import csv
-          with open('data/templates/ereg_extraction_template.csv', newline='', encoding='utf-8') as f:
+          with open('data/templates/ereg_extraction_template.csv', newline='', encoding='utf-8-sig') as f:
               reader = csv.DictReader(f)
               columns = set(reader.fieldnames or [])
               rows = list(reader)
