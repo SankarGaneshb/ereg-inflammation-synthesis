@@ -1,0 +1,13 @@
+﻿# Python & R environments
+.venv/
+__pycache__/
+*.pyc
+.Rhistory
+.RData
+.Rproj.user/
+
+# Large raw datasets & GEO cache
+data/raw/*.h5ad
+data/raw/*.rds
+data/raw/*.mtx*
+data/geo_cache/
