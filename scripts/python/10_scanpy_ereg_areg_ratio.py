@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+import sys
 from typing import Sequence
 
 import matplotlib.pyplot as plt
@@ -10,116 +11,18 @@ import pandas as pd
 import scanpy as sc
 from scipy import stats
 
-
-EREG_ALIASES: list[str] = [
-    "EREG",
-    "Ereg",
-    "ENSG00000124882",
-    "ENSMUSG00000029377",
-    "Epiregulin",
-    "epiregulin",
-    "EPR",
-]
-
-AREG_ALIASES: list[str] = [
-    "AREG",
-    "Areg",
-    "ENSG00000109321",
-    "ENSMUSG00000029378",
-    "Amphiregulin",
-    "amphiregulin",
-    "AR",
-]
-
-DEFAULT_CELLTYPE_COLS: list[str] = [
-    "cell_type",
-    "celltype",
-    "cluster",
-    "cell_cluster",
-    "major_cell_type",
-    "annot",
-    "annotation",
-    "leiden",
-    "louvain",
-]
-
-DEFAULT_CONDITION_COLS: list[str] = [
-    "condition",
-    "disease",
-    "disease_state",
-    "tissue_state",
-    "lesion_status",
-    "group",
-    "status",
-]
-
-DEFAULT_DONOR_COLS: list[str] = [
-    "donor_id",
-    "donor",
-    "patient_id",
-    "patient",
-    "sample_id",
-    "sample",
-    "subject_id",
-    "orig.ident",
-]
-
-
-def resolve_column(df: pd.DataFrame, preferred: str | None, fallbacks: Sequence[str], label: str) -> str:
-    if preferred:
-        if preferred not in df.columns:
-            raise KeyError(f"{label} column '{preferred}' not found. Available: {list(df.columns)}")
-        return preferred
-    for col in fallbacks:
-        if col in df.columns:
-            return col
-    raise KeyError(f"Could not auto-detect {label} column. Pass it explicitly. Available: {list(df.columns)}")
-
-
-def resolve_gene_vector(
-    adata: sc.AnnData,
-    aliases: Sequence[str],
-    gene_label: str,
-    use_raw: bool = True,
-) -> tuple[np.ndarray, str, str]:
-    alias_lower = {a.lower() for a in aliases}
-    sources: list[tuple[str, sc.AnnData]] = []
-    if use_raw and adata.raw is not None:
-        sources.append(("adata.raw", adata.raw.to_adata()))
-    sources.append(("adata.X", adata))
-
-    for src_name, target in sources:
-        for idx, var_name in enumerate(target.var_names):
-            if str(var_name).lower() in alias_lower:
-                vec = target[:, idx].X
-                arr = vec.toarray().ravel() if hasattr(vec, "toarray") else np.asarray(vec).ravel()
-                return arr.astype(float), str(var_name), src_name
-
-        for col in target.var.columns:
-            for pos, g_val in enumerate(target.var[col].astype(str)):
-                if g_val.strip().lower() in alias_lower:
-                    vec = target[:, pos].X
-                    arr = vec.toarray().ravel() if hasattr(vec, "toarray") else np.asarray(vec).ravel()
-                    return arr.astype(float), f"{g_val} (var[{col}])", src_name
-
-    raise KeyError(f"Gene {gene_label} / aliases {list(aliases)} not found in adata or adata.raw.")
-
-
-def benjamini_hochberg(pvals: np.ndarray) -> np.ndarray:
-    p = np.asarray(pvals, dtype=float)
-    q = np.full(p.shape, np.nan, dtype=float)
-    valid = ~np.isnan(p)
-    if not np.any(valid):
-        return q
-    pv = p[valid]
-    m = len(pv)
-    order = np.argsort(pv)
-    raw_sorted = pv[order] * m / np.arange(1, m + 1, dtype=float)
-    adj_sorted = np.minimum.accumulate(raw_sorted[::-1])[::-1]
-    q_valid = np.empty(m, dtype=float)
-    q_valid[order] = np.clip(adj_sorted, 0.0, 1.0)
-    q[valid] = q_valid
-    return q
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from ereg_common import (  # noqa: E402
+    AREG_ALIASES,
+    DEFAULT_CELLTYPE_COLS,
+    DEFAULT_CONDITION_COLS,
+    DEFAULT_DONOR_COLS,
+    EREG_ALIASES,
+    benjamini_hochberg,
+    resolve_column,
+    resolve_gene_vector,
+    write_run_manifest,
+)
 
 
 def compute_donor_ereg_areg_ratios(
@@ -134,6 +37,8 @@ def compute_donor_ereg_areg_ratios(
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Compute donor-level EREG, AREG, and EREG/AREG ratios across ALL_CELLS and each cell type."""
     present_conds = [c for c in df["condition"].dropna().unique() if str(c).strip() != ""]
+    if bool(cond_a) != bool(cond_b):
+        raise ValueError("Pass both --cond-1 and --cond-2 together, or omit both for auto-detection.")
     if cond_a and cond_b:
         c1, c2 = cond_a, cond_b
     elif len(present_conds) >= 2:
@@ -303,8 +208,8 @@ def main() -> None:
         c_col = resolve_column(adata.obs, args.condition_col, DEFAULT_CONDITION_COLS, "condition")
         ct_col = resolve_column(adata.obs, args.celltype_col, DEFAULT_CELLTYPE_COLS, "celltype")
 
-        ereg_vec, ereg_matched, _ = resolve_gene_vector(adata, EREG_ALIASES, "EREG", use_raw=not args.no_raw)
-        areg_vec, areg_matched, _ = resolve_gene_vector(adata, AREG_ALIASES, "AREG", use_raw=not args.no_raw)
+        ereg_vec, ereg_matched, _, _ = resolve_gene_vector(adata, EREG_ALIASES, "EREG", use_raw=not args.no_raw)
+        areg_vec, areg_matched, _, _ = resolve_gene_vector(adata, AREG_ALIASES, "AREG", use_raw=not args.no_raw)
 
         work_df = pd.DataFrame(
             {
@@ -338,6 +243,7 @@ def main() -> None:
 
     if all_comp:
         comp_combined = pd.concat(all_comp, ignore_index=True)
+        comp_combined["estimand"] = "log2_ratio_of_means_ereg_vs_areg"
         comp_out = args.out_dir / "ereg_areg_ratio_comparisons.csv"
         comp_combined.to_csv(comp_out, index=False)
 
@@ -364,6 +270,8 @@ def main() -> None:
         print(f"Saved summary plot to: {fig_out}")
     else:
         print("No valid condition comparisons met --min-donors threshold.")
+
+    write_run_manifest(args.out_dir, Path(__file__).name, vars(args), args.h5ad)
 
 
 if __name__ == "__main__":

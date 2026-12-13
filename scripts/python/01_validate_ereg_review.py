@@ -2,15 +2,22 @@
 
 import argparse
 from pathlib import Path
+import sys
 import matplotlib.pyplot as plt
 from matplotlib.patches import Circle, Patch
 import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from ereg_common import write_run_manifest  # noqa: E402
 
 REQUIRED_COLUMNS: list[str] = [
     "Study_ID", "DOI_or_Patent_ID", "Study_Design", "Disease_Model",
     "Cohort_Sample_Size", "Treatment_Exposure", "Biospecimen_Type",
     "EREG_Isoform_Target", "Assay_Platform", "Assay_Vendor_Kit",
-    "EREG_Direction", "EREG_Quantitative_Values", "Statistical_Significance",
+    "EREG_Direction", "Arm1_Group", "Arm1_N", "Arm1_Stat_Type",
+    "Arm1_Estimate", "Arm1_Dispersion", "Arm2_Group", "Arm2_N",
+    "Arm2_Stat_Type", "Arm2_Estimate", "Arm2_Dispersion", "Unit",
+    "Source_Locator", "Source_Quantitative_Quote", "Statistical_Significance",
     "Activity_Correlation", "Diagnostic_Accuracy", "Drug_Response_Outcome",
     "Mechanistic_Role_Claimed", "Key_Pathway_Nodes", "RoB_Tool_Used",
     "RoB_Patient_Selection", "RoB_Assay_Conduct", "Confounders_Addressed",
@@ -21,10 +28,13 @@ ALLOWED_VALUES: dict[str, set[str]] = {
     "Study_Design": {"Human_CrossSectional", "Human_Cohort_Prospective", "Human_RCT", "InVivo_Animal", "InVitro_Cell", "MultiOmics_Reanalysis", "NR"},
     "Disease_Model": {"RA", "PsO", "PsA", "CIA_Arthritis_Model", "IMQ_Psoriasis_Model", "Other_Inflammatory", "Oncology_Comparator", "NR"},
     "EREG_Direction": {"Upregulated", "Downregulated", "Unchanged", "Biphasic", "NR", "NA"},
+    "Arm1_Stat_Type": {"Mean_SD", "Mean_SE", "Median_IQR", "Log2FC", "NR", "NA"},
+    "Arm2_Stat_Type": {"Mean_SD", "Mean_SE", "Median_IQR", "Log2FC", "NR", "NA"},
+    "Unit": {"pg/mL", "ng/mL", "Log2FC", "Fold_Change", "Relative_Units", "NR", "NA"},
     "Mechanistic_Role_Claimed": {"Pro_Inflammatory_Amplifier", "Pro_Hyperproliferative", "Protective_Barrier_Repair", "Dual_Context_Dependent", "Not_Assessed", "NR"},
     "RoB_Tool_Used": {"QUADAS-2", "ROBINS-I", "SYRCLE", "InVitro_Checklist", "NR", "NA"},
-    "RoB_Patient_Selection": {"Low", "High", "Unclear", "NR", "NA"},
-    "RoB_Assay_Conduct": {"Low", "High", "Unclear", "NR", "NA"},
+    "RoB_Patient_Selection": {"Low", "High", "Unclear", "NR", "NA", "Not_Applicable"},
+    "RoB_Assay_Conduct": {"Low", "High", "Unclear", "NR", "NA", "Not_Applicable"},
     "Overall_Evidence_Grade": {"High", "Moderate", "Low", "Very_Low", "NR"},
 }
 
@@ -120,6 +130,7 @@ def main() -> None:
     if issues:
         (args.out_dir / "validation_warnings.txt").write_text("\n".join(issues), encoding="utf-8")
     generate_rob_chart(cleaned_df, args.out_dir / "rob_traffic_light.png")
+    write_run_manifest(args.out_dir, Path(__file__).name, vars(args), [args.csv])
     print(f"Validated {len(cleaned_df)} rows. Warnings: {len(issues)}")
 
 if __name__ == "__main__":

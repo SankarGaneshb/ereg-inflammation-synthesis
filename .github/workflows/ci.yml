@@ -24,11 +24,15 @@ jobs:
       - name: Install core Python dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pandas numpy scipy matplotlib requests anndata scanpy
+          pip install -r requirements.txt
 
       - name: Syntax-check all Python scripts
         run: |
           python -m py_compile scripts/python/*.py
+
+      - name: Run numerical & schema regression tests (pytest)
+        run: |
+          pytest tests/test_statistics_and_extraction.py -v
 
       - name: Validate extraction CSV template & generate RoB/synthesis outputs
         run: |
@@ -88,17 +92,17 @@ jobs:
                       donor = f"{subgroup}_D{cohort_idx}_{c_idx}_{d_idx}"
                       for _ in range(cells_per_donor):
                           ct = rng.choice(["Fibroblasts", "Keratinocytes", "Macrophages"])
-                          base_ereg = (1.6 if ct == "Fibroblasts" else 0.9 if ct == "Keratinocytes" else 0.3)
+                          lam_ereg = (5.0 if ct == "Fibroblasts" else 2.5 if ct == "Keratinocytes" else 1.0)
                           if cond == "Case":
-                              base_ereg += (0.7 if subgroup == "RA" else 0.4)
+                              lam_ereg += (4.0 if subgroup == "RA" else 2.0)
                           vec = np.array([
-                              max(0.0, base_ereg + rng.normal(0, 0.25)),
-                              max(0.0, 0.8 + rng.normal(0, 0.2)),
-                              max(0.0, 0.5 + rng.normal(0, 0.2)),
-                              max(0.0, 0.4 + rng.normal(0, 0.2)),
-                              max(0.0, 1.1 + rng.normal(0, 0.2)),
-                              max(0.0, 1.2 + rng.normal(0, 0.2)),
-                          ])
+                              rng.poisson(lam_ereg),
+                              rng.poisson(2.0),
+                              rng.poisson(3.0),
+                              rng.poisson(2.0),
+                              rng.poisson(4.0),
+                              rng.poisson(4.0),
+                          ], dtype=float)
                           obs_rows.append({"donor_id": donor, "condition": cond, "cell_type": ct})
                           expr_rows.append(vec)
 
@@ -211,6 +215,8 @@ jobs:
         uses: r-lib/actions/setup-r@v2
         with:
           r-version: "4.4.2"
-      - name: Parse R scripts for syntax errors
+      - name: Parse and fixture-test R scripts
         run: |
           Rscript -e 'for (f in list.files("scripts/r", pattern = "\\.R$", full.names = TRUE)) { parse(file = f); cat("Parsed OK:", f, "\n") }'
+          Rscript scripts/r/01_cellchat_ereg_spatial.R --test-fixture
+          Rscript scripts/r/02_nichenet_ereg_targets.R --test-fixture
