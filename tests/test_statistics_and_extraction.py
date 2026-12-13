@@ -156,3 +156,33 @@ def test_meta_analysis_reml_hk_and_dl_and_single_study_guard() -> None:
     single = pool_meta_effects(np.array([1.2]), np.array([0.3]), estimator="reml-hk")
     assert np.isnan(single["tau2"]) and np.isnan(single["i2_pct"])
     assert single["small_k_warning"] == "SINGLE_STUDY_ONLY"
+
+
+def test_ai_research_assistant_provenance_gating_and_contradictions(tmp_path: Path) -> None:
+    ai_mod = _load_mod("11_ai_research_assistant.py")
+    df = pd.DataFrame([
+        {
+            "Study_ID": "S1", "Disease_Model": "RA", "Biospecimen_Type": "Serum",
+            "Assay_Platform": "ELISA", "EREG_Direction": "Upregulated",
+            "Mechanistic_Role_Claimed": "Not_Assessed",
+            "Source_Locator": "Table 1", "Source_Quantitative_Quote": "RA > HC",
+        },
+        {
+            "Study_ID": "S2", "Disease_Model": "RA", "Biospecimen_Type": "Serum",
+            "Assay_Platform": "ELISA", "EREG_Direction": "Downregulated",
+            "Mechanistic_Role_Claimed": "Not_Assessed",
+            "Source_Locator": "NR", "Source_Quantitative_Quote": "RA < HC",
+        },
+    ])
+    staged = ai_mod.stage_human_gated_extractions(df)
+    assert not staged["human_approved"].any()
+    assert staged.loc[0, "ai_review_status"] == "PENDING_HUMAN_APPROVAL"
+    assert staged.loc[1, "ai_review_status"] == "BLOCKED_MISSING_CITATION_OR_QUOTE"
+
+    contradictions = ai_mod.detect_contradictions(df)
+    assert len(contradictions) == 1
+    assert contradictions.iloc[0]["observed_directions"] == "Downregulated vs Upregulated"
+
+    brief = ai_mod.build_research_brief(df, contradictions, "Test Q?", "mock", "v1")
+    assert "Direct Observations (Citation-Linked)" in brief
+    assert "Computational Predictions (Not Experimental Proof)" in brief
